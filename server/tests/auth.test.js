@@ -14,12 +14,31 @@ describe('Auth API', () => {
     expect(cookies.some((cookie) => /HttpOnly/i.test(cookie))).toBe(true);
   });
 
-  it('rejects duplicate email registration', async () => {
+  it('rejects duplicate email registration without leaking the password hash', async () => {
     const agent = newAgent();
     const { payload } = await registerUser(agent);
 
     const second = await newAgent().post('/api/auth/register').send(payload);
     expect(second.status).toBe(409);
+    expect(second.body.user).toBeUndefined();
+    expect(JSON.stringify(second.body)).not.toContain('passwordHash');
+  });
+
+  it('never serializes the password hash on register, login, or session responses', async () => {
+    const agent = newAgent();
+    const { response: registered, payload } = await registerUser(agent);
+    expect(registered.body.user).not.toHaveProperty('passwordHash');
+
+    const login = await newAgent().post('/api/auth/login').send({
+      email: payload.email,
+      password: payload.password,
+    });
+    expect(login.status).toBe(200);
+    expect(login.body.user).not.toHaveProperty('passwordHash');
+
+    const session = await agent.get('/api/auth/me');
+    expect(session.status).toBe(200);
+    expect(session.body.user).not.toHaveProperty('passwordHash');
   });
 
   it('rejects a weak password and mass-assignment fields', async () => {

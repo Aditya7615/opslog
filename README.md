@@ -288,7 +288,7 @@ cd server && npm test
 The suite uses Jest + Supertest against an in-memory MongoDB (`mongodb-memory-server`), so it does not
 touch your development database. The first run downloads a MongoDB binary into the local cache.
 
-**Current result: 3 suites, 23 tests passing.** Coverage includes:
+**Current result: 3 suites, 24 tests passing.** Coverage includes:
 
 - Registration, login, logout, session lookup, duplicate email, weak password.
 - Mass-assignment rejection (`role: "admin"`).
@@ -334,7 +334,7 @@ Suggested 90-second walkthrough:
 3. Filter to `P1` and search for a service name.
 4. Open an incident, post an `identified` update, then resolve it.
 5. Register a service and show the empty/loading states.
-6. Run `npm test` in a terminal and show the 23 passing tests.
+6. Run `npm test` in a terminal and show the 24 passing tests.
 
 ---
 
@@ -391,7 +391,7 @@ final outcome. I kept the generated code only when it passed the test suite or a
   Supertest agent to persist cookies, skipped rate limiting under `NODE_ENV=test`, and added collection
   cleanup plus teardown. Fixed open-handle warnings by disconnecting Mongoose and stopping the memory
   server in `afterAll`.
-- **Outcome:** `server/tests/` with 23 passing tests across 3 suites, runnable with `npm test`.
+- **Outcome:** `server/tests/` with 24 passing tests across 3 suites, runnable with `npm test`.
 
 ---
 
