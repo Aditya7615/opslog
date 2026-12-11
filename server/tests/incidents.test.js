@@ -65,6 +65,27 @@ describe('Incident API', () => {
     expect(response.body.pagination.total).toBe(1);
   });
 
+  it('handles pagination boundaries and does not expand a wildcard search', async () => {
+    const { agent, service } = await setup();
+    await createIncident(agent, service._id, { title: 'Alpha checkout failure', severity: 'P1' });
+    await createIncident(agent, service._id, { title: 'Beta search timeout', severity: 'P2' });
+    await createIncident(agent, service._id, { title: 'Gamma webhook lag', severity: 'P3' });
+
+    const secondPage = await agent.get('/api/incidents?page=2&limit=2&sort=oldest');
+    expect(secondPage.status).toBe(200);
+    expect(secondPage.body.data).toHaveLength(1);
+    expect(secondPage.body.data[0].title).toBe('Gamma webhook lag');
+    expect(secondPage.body.pagination).toMatchObject({ page: 2, pages: 2, total: 3 });
+
+    // ".*" must be escaped; otherwise it would match every incident title.
+    const wildcard = await agent.get(`/api/incidents?search=${encodeURIComponent('.*')}`);
+    expect(wildcard.status).toBe(200);
+    expect(wildcard.body.pagination.total).toBe(0);
+
+    const oversizedLimit = await agent.get('/api/incidents?limit=500');
+    expect(oversizedLimit.status).toBe(400);
+  });
+
   it('returns 400 for a malformed incident id', async () => {
     const { agent } = await setup();
     const response = await agent.get('/api/incidents/not-an-object-id');
