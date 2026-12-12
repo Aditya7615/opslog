@@ -24,6 +24,25 @@ describe('Auth API', () => {
     expect(JSON.stringify(second.body)).not.toContain('passwordHash');
   });
 
+  it('rejects a tampered session token', async () => {
+    const agent = newAgent();
+    const { response } = await registerUser(agent);
+    const tokenCookie = (response.headers['set-cookie'] || []).find((cookie) =>
+      cookie.startsWith('opslog_token='),
+    );
+    expect(tokenCookie).toBeDefined();
+
+    const token = tokenCookie.split(';')[0].split('=')[1];
+    const parts = token.split('.');
+    expect(parts).toHaveLength(3);
+    parts[2] = `${parts[2].slice(0, -1)}${parts[2].endsWith('a') ? 'b' : 'a'}`;
+
+    const tampered = await newAgent()
+      .get('/api/auth/me')
+      .set('Cookie', `opslog_token=${parts.join('.')}`);
+    expect(tampered.status).toBe(401);
+  });
+
   it('never serializes the password hash on register, login, or session responses', async () => {
     const agent = newAgent();
     const { response: registered, payload } = await registerUser(agent);
