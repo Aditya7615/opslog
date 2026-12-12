@@ -340,58 +340,69 @@ Suggested 90-second walkthrough:
 
 ## 8. AI development experience with Code0
 
-I used the **frigga.code0** VS Code extension as a drafting partner, not an autopilot. Each task below
-follows the same pattern: prompt → what Code0 helped with → what I independently verified or fixed →
-final outcome. I kept the generated code only when it passed the test suite or a manual check.
+I used the **frigga.code0** VS Code extension (CodeZero chat, Copilot Fusion / gpt-6-luna) as a
+read-only reviewer, not an autopilot. I ran three prompts against the real files, then independently
+verified every claim before changing code. Code0 did not edit files.
 
-> Replace the prompt wording with your exact Code0 transcript excerpts when submitting.
+### Task 1 — Security audit of the API surface
 
-### Task 1 — Mongoose schema & indexing
+- **Prompt:** "Review server/src/app.js and server/src/controllers/incident.controller.js as a senior
+  application security engineer. Look specifically for: (1) NoSQL injection through request bodies or
+  query strings, (2) ReDoS risk in search/filter handling, (3) mass-assignment gaps that could let a
+  client change role, status, or ownership, (4) middleware ordering issues (body parsing vs
+  sanitization, auth vs validation). For each finding, give severity, file:line, why it matters, and
+  the smallest safe fix. If a control is already correct, say so explicitly. Do not edit files."
+- **Code0 result:** No findings in the four categories. It confirmed that incident query inputs are
+  validated and sort options are allowlisted; search input is regex-escaped; handlers select writable
+  fields, derive ownership from the authenticated user, and enforce status transitions; and middleware
+  order is correct (body parse → sanitize → routes, auth before validation).
+- **What I verified:** Traced the same controls in `app.js`, `incident.routes.js`, `validate.js`, and
+  `incident.controller.js`; confirmed the `escapeRegex` path used by search and the Zod allowlists for
+  filters/sort. The existing injection and mass-assignment tests still pass.
+- **Outcome:** No code change was needed. Existing 400/401/409 tests cover the reviewed paths.
 
-- **Prompt:** "Scaffold Mongoose models for User, Service, and Incident. Incident needs an embedded
-  timeline with status + updatedBy, P1–P4 and workflow enums, timestamps, and a compound index for
-  dashboard filtering."
-- **How Code0 helped:** Produced the initial schema shape and the embedded `timelineEntrySchema`.
-- **What I verified/fixed:** Added `select: false` + bcrypt pre-save to `User`; changed the incident from a
-  free-text `serviceName` to a `Service` reference with a denormalized `serviceName` snapshot; removed a
-  duplicate index warning flagged by Mongoose; kept `{ status: 1, severity: 1, createdAt: -1 }` as the
-  dashboard index.
-- **Outcome:** `server/src/models/{User,Service,Incident}.js`, exercised by the seed script and tests.
+### Task 2 — React hook review (race conditions / stale closures)
 
-### Task 2 — Security & validation middleware
+- **Prompt:** "Review client/src/hooks/useIncidents.js and client/src/hooks/useDebounce.js for
+  correctness and performance. Check for: (1) request races when filters, search, sort, or page change
+  quickly, (2) stale closures or missing cleanup, (3) unnecessary re-renders or effect loops from
+  object/array dependencies, (4) pagination reset behavior when filters change. For each issue, give
+  file:line, a concrete reproduction scenario, and the minimal fix. Confirm whether AbortController
+  cleanup and primitive dependency arrays are handled correctly. Do not edit files."
+- **Code0 result:** One MEDIUM issue: `Dashboard.jsx` reset `page` in an effect that ran *after*
+  `useIncidents` had already started the request for the new filter on the old page. Repro: go to page 4,
+  change status/severity/sort; a page-4 request starts, then the reset fires and page 1 is requested.
+  The abort usually hides it, but a fast response can briefly render the wrong page. Code0 found no
+  stale-closure or missing-cleanup issue: `useIncidents` aborts per request and ignores axios cancels;
+  `useDebounce` clears its timer.
+- **What I verified/fixed:** Confirmed the sequence in `useIncidents.js` and `Dashboard.jsx`; moved
+  `setPage(1)` into `updateFilter` so the page and filter update in one render, and removed the
+  reset effect. `clearFilters` already reset the page. Rebuilt the client successfully.
+- **Outcome:** Commit `3d4cec9` — one request per filter change, no stale-page flash.
 
-- **Prompt:** "Generate Zod schemas and a centralized Express error handler for an incident API. Include
-  strict payloads, ObjectId validation, and safe query parsing."
-- **How Code0 helped:** Drafted the validator layout and the error-handler switch for Mongoose errors.
-- **What I verified/fixed:** Added `.strict()` to every write schema so `role`/`status` cannot be injected;
-  kept `validateQuery` writing to `req.validatedQuery` instead of assigning to Express's read-only
-  `req.query`; mapped `CastError`, `ValidationError`, and duplicate-key `11000` without leaking stack
-  traces; confirmed `{"email":{"$ne":null}}` returns `400` in Supertest.
-- **Outcome:** `middleware/validate.js`, `middleware/errorHandler.js`, `validators/*.js`, and two passing
-  injection/mass-assignment tests.
+### Task 3 — Test-gap review (auth edge case)
 
-### Task 3 — React filter hook with debouncing
+- **Prompt:** "Review server/tests/auth.test.js. Duplicate-email registration and passwordHash leakage
+  are already covered around lines 17–42, and the suite currently has 24 passing tests. Identify one
+  additional high-value authentication edge case that is not covered, such as cookie behavior on
+  logout, token expiry/tampering, case-insensitive email duplicates, or role escalation via
+  registration. Give the exact test name, arrange/act/assert outline, and expected status code. Then
+  suggest the smallest code change needed if the test exposes a real gap. Do not edit files."
+- **Code0 result:** Recommended a tampered-token test: register a user, capture `opslog_token`, flip one
+  character in the signature, call `GET /api/auth/me`, expect `401`. It noted the handler should already
+  pass because `verifyToken` checks the signature/issuer and `requireAuth` maps failures to 401.
+  Duplicate email, passwordHash leakage, case-insensitive email, and role escalation were already
+  covered.
+- **What I verified/fixed:** Added `rejects a tampered session token` to `server/tests/auth.test.js`;
+  the test flips the last signature character and asserts `401`. Ran the suite: 25/25 passing.
+- **Outcome:** Commit `86907d1` — the suite now covers present-but-invalid session tokens.
 
-- **Prompt:** "Refactor the incident table's search, filters, sorting, and pagination into a reusable
-  `useIncidents` hook with a debounced search. Prevent request races and infinite effect loops."
-- **How Code0 helped:** Suggested the hook signature and a `useDebounce` helper.
-- **What I verified/fixed:** Added `AbortController` cleanup and `axios.isCancel` guards; kept effect
-  dependencies as primitives instead of an object literal; reset the page when a filter changes; confirmed
-  in the Network tab that typing only fires one request after the 350 ms debounce.
-- **Outcome:** `client/src/hooks/useIncidents.js`, `useDebounce.js`, consumed by the dashboard and reused
-  by the services page via `useServices`.
+### What I kept from the session
 
-### Task 4 — Jest + Supertest integration tests
-
-- **Prompt:** "Generate Supertest cases for auth, incident CRUD, validation failures, NoSQL injection
-  rejection, status transitions, and service permissions."
-- **How Code0 helped:** Generated the first pass of the auth and incident test cases.
-- **What I verified/fixed:** Configured ESM Jest
-  (`NODE_OPTIONS=--experimental-vm-modules`), started one `mongodb-memory-server` per suite, used a
-  Supertest agent to persist cookies, skipped rate limiting under `NODE_ENV=test`, and added collection
-  cleanup plus teardown. Fixed open-handle warnings by disconnecting Mongoose and stopping the memory
-  server in `afterAll`.
-- **Outcome:** `server/tests/` with 25 passing tests across 3 suites, runnable with `npm test`.
+Code0 stayed read-only; I made both changes myself and verified them with the test suite and a
+production build. The review was useful for catching the pagination ordering bug and the missing
+tampered-token case, while the security audit confirmed the existing controls rather than inventing
+work.
 
 ---
 
