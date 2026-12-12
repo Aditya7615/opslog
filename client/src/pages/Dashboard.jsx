@@ -68,13 +68,10 @@ const Dashboard = () => {
     loadStats();
   }, [loadStats]);
 
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch, filters.status, filters.severity, filters.sort]);
-
   const hasFilters = Boolean(filters.status || filters.severity || filters.search);
 
   const updateFilter = (key) => (event) => {
+    setPage(1);
     setFilters((prev) => ({ ...prev, [key]: event.target.value }));
   };
 
