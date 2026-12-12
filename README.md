@@ -324,9 +324,7 @@ The screenshots were captured against the seeded dataset with a 1440×900 viewpo
 
 ### Screen recording
 
-Add a 1–2 minute Loom (or GitHub-hosted MP4) link here before submitting:
-
-> **Demo video:** `TODO — paste Loom/MP4 link`
+> **Demo video:** https://www.loom.com/share/7e5f3403f7af4f23bbbe36ac551bb86e
 
 Suggested 90-second walkthrough:
 1. Sign in with the demo admin.
